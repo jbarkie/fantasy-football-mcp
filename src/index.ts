@@ -185,10 +185,26 @@ export function depsFromEnv(env: Env): Deps {
   };
 }
 
+// Workers' crypto.subtle.timingSafeEqual throws when the buffers differ in length,
+// and an early return on that mismatch would leak the secret's length. Always
+// compare equal-length buffers: the presented path against itself when the
+// lengths differ, then fail the check. The token stays in the path because
+// claude.ai custom connectors authenticate with the URL.
+function pathTokenMatches(pathname: string, token: string): boolean {
+  const encoder = new TextEncoder();
+  const presented = encoder.encode(pathname);
+  const expected = encoder.encode(`/mcp/${token}`);
+  const lengthsMatch = presented.byteLength === expected.byteLength;
+  const equal = lengthsMatch
+    ? crypto.subtle.timingSafeEqual(presented, expected)
+    : crypto.subtle.timingSafeEqual(presented, presented);
+  return lengthsMatch && equal;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (!env.MCP_PATH_TOKEN || url.pathname !== `/mcp/${env.MCP_PATH_TOKEN}`) return new Response("Not found", { status: 404 });
+    if (!env.MCP_PATH_TOKEN || !pathTokenMatches(url.pathname, env.MCP_PATH_TOKEN)) return new Response("Not found", { status: 404 });
     const deps = depsFromEnv(env);
     const tools = buildTools(deps);
     if (env.ESPN_S2 && env.ESPN_SWID && env.ESPN_LEAGUES) {
