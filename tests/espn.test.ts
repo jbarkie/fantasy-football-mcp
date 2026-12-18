@@ -97,11 +97,28 @@ describe("ESPN prototype", () => {
     const { deps, calls } = makeDeps();
     const r: any = await espnLeagueContext(deps, "");
     expect(r.my_team).toMatchObject({ team_id: 7, team_name: "Let Him Cook", record: "2-2" });
-    expect(r.matchup.opponent).toBe("League Mate 2");
+    expect(r.matchup).toMatchObject({ bye: false, opponent: "League Mate 2", opponent_team_id: 2 });
     expect(r.rules).toMatchObject({ teams: 8, reception_points: 1, acquisition_type: "WAIVERS_TRADITIONAL" });
     const items = r.my_pending_transactions.flatMap((t: any) => t.items.map((i: any) => `${i.type} ${i.player}`));
     expect(items).toEqual(expect.arrayContaining(["ADD Cowboys D/ST", "DROP Ravens D/ST", "ADD Drake Maye", "DROP Bryce Young"]));
     expect(calls.every((c) => c.cookie === `espn_s2=fake-s2; SWID=${SWID}`)).toBe(true);
+  });
+
+  it("handles a playoff bye, where ESPN's matchup has no away side", async () => {
+    const { deps } = makeDeps();
+    const league = deps.espn.league.bind(deps.espn);
+    deps.espn.league = async (...args) => {
+      const data = await league(...args);
+      if (args[1].includes("mMatchupScore")) {
+        const mine = data.schedule.find((g: any) => g.matchupPeriodId === 5 && g.home.teamId === 7);
+        delete mine.away;
+        mine.playoffTierType = "WINNERS_BRACKET";
+      }
+      return data;
+    };
+    const r: any = await espnLeagueContext(deps, "");
+    expect(r.matchup).toMatchObject({ bye: true, opponent: null, opponent_team_id: null, opponent_points: null });
+    expect(r.my_team.team_id).toBe(7);
   });
 
   it("benches a bye-week QB for the healthy bench QB", async () => {

@@ -142,8 +142,10 @@ export async function espnLeagueContext(deps: EspnDeps, league: string) {
   const byTeam = new Map(c.base.teams.map((t: any) => [t.id, t]));
   const matchupPeriod: number = c.base.status.currentMatchupPeriod;
   const m = scores.schedule.find((g: any) => g.matchupPeriodId === matchupPeriod && (g.home?.teamId === c.myTeam.id || g.away?.teamId === c.myTeam.id));
-  const meSide = m && (m.home.teamId === c.myTeam.id ? m.home : m.away);
-  const oppSide = m && (m.home.teamId === c.myTeam.id ? m.away : m.home);
+  // A playoff bye is a matchup with only one side (ESPN omits `away`), so the opponent can be missing.
+  const meSide = m && (m.home?.teamId === c.myTeam.id ? m.home : m.away);
+  const oppSide = m && (m.home?.teamId === c.myTeam.id ? m.away : m.home);
+  const oppTeam: any = oppSide ? byTeam.get(oppSide.teamId) : undefined;
   const names = new Map(roster.map((p) => [p.id, p.name]));
   const nameOf = (id: number) => names.get(String(id)) ?? index?.data[String(id)]?.[0] ?? `ESPN player ${id}`;
   const s = c.base.settings;
@@ -169,10 +171,11 @@ export async function espnLeagueContext(deps: EspnDeps, league: string) {
       roster,
     },
     matchup: m ? {
-      opponent: teamName(byTeam.get(oppSide?.teamId)),
-      opponent_team_id: oppSide?.teamId,
+      bye: !oppSide,
+      opponent: oppSide ? (oppTeam ? teamName(oppTeam) : `ESPN team ${oppSide.teamId}`) : null,
+      opponent_team_id: oppSide?.teamId ?? null,
       my_points: meSide?.totalPointsLive ?? meSide?.totalPoints,
-      opponent_points: oppSide?.totalPointsLive ?? oppSide?.totalPoints,
+      opponent_points: oppSide ? oppSide.totalPointsLive ?? oppSide.totalPoints : null,
     } : null,
     standings: [...c.base.teams]
       .sort((a: any, b: any) => (a.playoffSeed ?? 99) - (b.playoffSeed ?? 99))
